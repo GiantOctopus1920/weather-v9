@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Widget Pogodowy - Asfalt Radar</title>
+    
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1e1e1e;
+            color: #ffffff;
+            margin: 0;
+            padding: 15px;
+        }
+        .container {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        @media (max-width: 1100px) {
+            .container { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (max-width: 700px) {
+            .container { grid-template-columns: 1fr; }
+        }
+        
+        .card {
+            background-color: #2d2d2d;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 6px 12px rgba(0,0,0,0.6);
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .current {
+            background-color: #222;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: left;
+            margin-bottom: 15px;
+        }
+        .temp { font-size: 2.8em; font-weight: bold; color: #ffcc00; text-align: center; margin: 5px 0; }
+        .wind { color: #aaa; font-size: 0.95em; text-align: center; margin-bottom: 10px; border-bottom: 1px solid #333; padding-bottom: 8px; }
+        
+        .child-info-line { font-size: 0.95em; margin: 8px 0; font-weight: 500; color: #eee; }
+        .child-info-line span { font-weight: bold; color: #fff; }
+        
+        .advice {
+            padding: 15px;
+            margin-bottom: 20px;
+            font-size: 1em;
+            border-radius: 6px;
+            min-height: 40px;
+            line-height: 1.4;
+            border-left: 6px solid #444;
+            background-color: #222;
+        }
+        
+        .section-title { 
+            color: #4da6ff; font-size: 1.2em; border-bottom: 2px solid #444; 
+            padding-bottom: 6px; margin-top: 15px; margin-bottom: 15px; 
+            font-weight: 600;
+        }
+        
+        .map-area {
+            height: 320px; 
+            background-color: #1a2530;
+            border-radius: 10px;
+            position: relative;
+            overflow: hidden;
+            border: 1px solid #444;
+            margin-bottom: 15px;
+        }
+        
+        .map-contours {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-image: url('data:image/svg+xml;charset=UTF-8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><path fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="2" d="M10,10 C50,50 100,20 150,50 S200,80 250,50 S300,20 350,50 S390,90 390,120 S350,150 300,180 S250,210 200,180 S150,150 100,180 S50,210 10,180 Z"/><path fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1.2" d="M20,20 C60,60 110,30 160,60 S210,90 260,60 S310,30 360,60 S395,95 395,125 S355,155 305,185 S255,215 205,185 S155,155 105,185 S55,215 15,185 Z"/></svg>');
+            background-size: cover;
+            opacity: 0.75;
+            z-index: 1;
+        }
+        
+        .map-precipitation {
+            position: absolute; 
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 3;
+        }
+        .rain-zone { 
+            position: absolute; 
+            border-radius: 50%; 
+            filter: blur(22px); 
+            display: block !important;
+            transform: translate(-50%, -50%);
+        }
+
+        .map-labels {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 4;
+        }
+        .map-label { font-size: 0.8em; color: rgba(255,255,255,0.45); position: absolute; transform: translate(-50%, -50%); }
+        .label-center { font-weight: bold; color: rgba(255,255,255,0.95); font-size: 1em; text-shadow: 0 0 4px #000; }
+        
+        .map-legend {
+            position: absolute; top: 10px; right: 12px;
+            font-size: 0.62em; text-align: right;
+            z-index: 5;
+            color: rgba(255,255,255,0.4);
+            line-height: 1.4;
+        }
+        
+        .infographic-data {
+            background-color: #1e2936;
+            border-radius: 8px;
+            padding: 12px;
+            font-size: 0.82em;
+            border: 1px solid #324354;
+        }
+        .data-header { color: #8cb4e6; margin-bottom: 10px; font-weight: 600; font-size: 0.85em; }
+        .data-grid { display: flex; flex-direction: column; gap: 8px; }
+        .data-row { display: flex; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 6px; }
+        .data-row:last-child { border-bottom: none; padding-bottom: 0; }
+        .data-col { flex: 1; text-align: center; }
+        .data-col:first-child { text-align: left; font-weight: 500; color: #888; }
+        .data-col:last-child { text-align: right; font-weight: bold; }
+        
+        .precip-none { color: #2ecc71; }   
+        .precip-low { color: #f1c40f; }    
+        .precip-mid { color: #e67e22; }    
+        .precip-high { color: #e74c3c; }   
+        .precip-storm { color: #9b59b6; }  
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card" id="loc1">
+        <div class="section-title" style="margin-top: 0; color: #ffcc00;">Sufczyn (32-852)</div>
+        <div class="current">
+            <div class="temp" id="temp-loc1">...</div>
+            <div class="wind" id="wind-loc1">Pobieranie wiatru...</div>
+            
+            <div class="child-info-line">Opady: <span id="c-status-loc1">Ładowanie...</span></div>
+            <div class="child-info-line">Szansa na deszcz (Google): <span id="c-prob-loc1">Ładowanie...</span></div>
+            <div class="child-info-line">Dokładność prognozy modelu: <span id="c-cert-loc1">Ładowanie...</span></div>
+            <div class="child-info-line">Suma opadów w tej godzinie: <span id="c-amount-loc1">Ładowanie...</span></div>
+        </div>
+        <div class="advice" id="advice-loc1">Trwa analiza nawierzchni...</div>
+        
+        <div class="section-title">Mapa Pogodowa Regionu</div>
+        <div class="map-area">
+            <div class="map-contours"></div>
+            <div class="map-precipitation" id="rain-loc1"></div>
+            
+            <div class="map-labels">
+                <div class="map-label label-center" style="top: 50%; left: 50%;">SUFCZYN</div>
+                <div class="map-label" style="top: 25%; left: 20%;">Brzesko</div>
+                <div class="map-label" style="top: 35%; left: 80%;">Tarnów</div>
+                <div class="map-label" style="top: 75%; left: 45%;">Dębno</div>
+            </div>
+            
+            <div class="map-legend">
+                <span style="color:#2ecc71;">■</span> Sucho / Bez zmian<br>
+                <span style="color:#f1c40f;">■</span> Mżawka (Wilgotno)<br>
+                <span style="color:#e67e22;">■</span> Deszcz (Mokro)<br>
+                <span style="color:#e74c3c;">■</span> Ulewa (Kałuże)<br>
+                <span style="color:#9b59b6;">■</span> Burza (Zagrożenie)
+            </div>
+        </div>
+
+        <div class="infographic-data">
+            <div class="data-header">PROGNOZA GODZINOWA:</div>
+            <div class="data-grid" id="hourly-loc1">Ładowanie...</div>
+        </div>
+        <div class="section-title">Najbliższe dni</div>
+        <div class="data-list daily" id="daily-loc1" style="background: #222; padding: 12px; border-radius: 8px;">Ładowanie...</div>
+    </div>
+
+    <div class="card" id="loc2">
+        <div class="section-title" style="margin-top: 0; color: #ffcc00;">Kraków (30-547)</div>
+        <div class="current">
+            <div class="temp" id="temp-loc2">...</div>
+            <div class="wind" id="wind-loc2">Pobieranie wiatru...</div>
+            
+            <div class="child-info-line">Opady: <span id="c-status-loc2">Ładowanie...</span></div>
+            <div class="child-info-line">Szansa na deszcz (Google): <span id="c-prob-loc2">Ładowanie...</span></div>
+            <div class="child-info-line">Dokładność prognozy modelu: <span id="c-cert-loc2">Ładowanie...</span></div>
+            <div class="child-info-line">Suma opadów w tej godzinie: <span id="c-amount-loc2">Ładowanie...</span></div>
+        </div>
+        <div class="advice" id="advice-loc2">Trwa analiza nawierzchni...</div>
+        
+        <div class="section-title">Mapa Pogodowa Regionu</div>
+        <div class="map-area">
+            <div class="map-contours"></div>
+            <div class="map-precipitation" id="rain-loc2"></div>
+            
+            <div class="map-labels">
+                <div class="map-label label-center" style="top: 45%; left: 40%;">KRAKÓW</div>
+                <div class="map-label" style="top: 65%; left: 68%;">Wieliczka</div>
+                <div class="map-label" style="top: 60%; left: 15%;">Skawina</div>
+                <div class="map-label" style="top: 18%; left: 55%;">Mistrzejowice</div>
+            </div>
+            
+            <div class="map-legend">
+                <span style="color:#2ecc71;">■</span> Sucho / Bez zmian<br>
+                <span style="color:#f1c40f;">■</span> Mżawka (Wilgotno)<br>
+                <span style="color:#e67e22;">■</span> Deszcz (Mokro)<br>
+                <span style="color:#e74c3c;">■</span> Ulewa (Kałuże)<br>
+                <span style="color:#9b59b6;">■</span> Burza (Zagrożenie)
+            </div>
+        </div>
+
+        <div class="infographic-data">
+            <div class="data-header">PROGNOZA GODZINOWA:</div>
+            <div class="data-grid" id="hourly-loc2">Ładowanie...</div>
+        </div>
+        <div class="section-title">Najbliższe dni</div>
+        <div class="data-list daily" id="daily-loc2" style="background: #222; padding: 12px; border-radius: 8px;">Ładowanie...</div>
+    </div>
+
+    <div class="card" id="loc3">
+        <div class="section-title" style="margin-top: 0; color: #ffcc00;">Sępopol (11-210)</div>
+        <div class="current">
+            <div class="temp" id="temp-loc3">...</div>
+            <div class="wind" id="wind-loc3">Pobieranie wiatru...</div>
+            
+            <div class="child-info-line">Opady: <span id="c-status-loc3">Ładowanie...</span></div>
+            <div class="child-info-line">Szansa na deszcz (Google): <span id="c-prob-loc3">Ładowanie...</span></div>
+            <div class="child-info-line">Dokładność prognozy modelu: <span id="c-cert-loc3">Ładowanie...</span></div>
+            <div class="child-info-line">Suma opadów w tej godzinie: <span id="c-amount-loc3">Ładowanie...</span></div>
+        </div>
+        <div class="advice" id="advice-loc3">Trwa analiza nawierzchni...</div>
+        
+        <div class="section-title">Mapa Pogodowa Regionu</div>
+        <div class="map-area">
+            <div class="map-contours"></div>
+            <div class="map-precipitation" id="rain-loc3"></div>
+            
+            <div class="map-labels">
+                <div class="map-label label-center" style="top: 50%; left: 50%;">SĘPOPOL</div>
+                <div class="map-label" style="top: 40%; left: 15%;">Bartoszyce</div>
+                <div class="map-label" style="top: 70%; left: 60%;">Korsze</div>
+                <div class="map-label" style="top: 20%; left: 65%;">Granica Państwa</div>
+            </div>
+            
+            <div class="map-legend">
+                <span style="color:#2ecc71;">■</span> Sucho / Bez zmian<br>
+                <span style="color:#f1c40f;">■</span> Mżawka (Wilgotno)<br>
+                <span style="color:#e67e22;">■</span> Deszcz (Mokro)<br>
+                <span style="color:#e74c3c;">■</span> Ulewa (Kałuże)<br>
+                <span style="color:#9b59b6;">■</span> Burza (Zagrożenie)
+            </div>
+        </div>
+
+        <div class="infographic-data">
+            <div class="data-header">PROGNOZA GODZINOWA:</div>
+            <div class="data-grid" id="hourly-loc3">Ładowanie...</div>
+        </div>
+        <div class="section-title">Najbliższe dni</div>
+        <div class="data-list daily" id="daily-loc3" style="background: #222; padding: 12px; border-radius: 8px;">Ładowanie...</div>
+    </div>
+</div>
+
+<script>
+    const locations = [
+        { id: 'loc1', lat: 49.9625, lon: 20.7497 }, 
+        { id: 'loc2', lat: 50.0468, lon: 19.9544 }, 
+        { id: 'loc3', lat: 54.2710, lon: 21.0110 }  
+    ];
+
+    function getDesc(code) {
+        if (code === 0) return "Pogodnie";
+        if (code >= 1 && code <= 3) return "Lekkie zachmurzenie";
+        if (code >= 45 && code <= 48) return "Mgła";
+        if (code >= 51 && code <= 67) return "Deszcz";
+        if (code >= 71 && code <= 77) return "Śnieg";
+        if (code >= 80 && code <= 82) return "Ulewa";
+        if (code >= 95 && code <= 99) return "Burza";
+        return "Pochmurno";
+    }
+
+    // SKALOWALNY I NIEZALEŻNY INTERPRETATOR MATEMATYCZNY POGODY
+    function interpretWeather(precip, rawProb, wCode) {
+        let res = { 
+            class: "precip-none", 
+            text: "Sucho", 
+            icon: "✅", 
+            hexColor: "rgba(46, 204, 113, 0)", 
+            googleProb: 0, 
+            cert: rawProb 
+        };
+        
+        // KRZYWA DOPASOWANIA PROCENTÓW DO GOOGLE POGODA (DYNAMICZNA I PŁYNNA)
+        let calculatedProb = 0;
+        if (precip > 0) {
+            if (precip <= 0.25) {
+                // Stabilne, Twoje realne ~20% dla lekkiej chmury mżawkowej
+                calculatedProb = Math.round(16 + (rawProb * 0.05) + (precip * 10)); 
+            } else {
+                // Prawdziwy mocny deszcz -> szansa rośnie naturalnie
+                calculatedProb = Math.min(95, Math.round(30 + (precip * 20)));
+            }
+        } else {
+            // Jeśli nie pada, ale wiszą chmury tła -> Google pokazuje małe szanse (np. 5-14%)
+            calculatedProb = Math.round(rawProb * 0.15); 
+        }
+        res.googleProb = calculatedProb;
+
+        if (wCode >= 95 || precip > 6.0) {
+            res.class = "precip-storm"; res.text = "Burza"; res.icon = "⛈️"; res.hexColor = "rgba(155, 89, 182, 0.6)";
+        } else if (precip > 2.5) {
+            res.class = "precip-high"; res.text = "Ulewa"; res.icon = "❌"; res.hexColor = "rgba(231, 76, 60, 0.6)";
+        } else if (precip > 0.8) {
+            res.class = "precip-mid"; res.text = "Deszcz"; res.icon = "❌"; res.hexColor = "rgba(230, 126, 34, 0.55)";
+        } else if (precip > 0.0 || calculatedProb > 15) {
+            res.class = "precip-low"; res.text = "Mżawka"; res.icon = "⚠️"; res.hexColor = "rgba(241, 196, 15, 0.55)";
+        }
+        return res;
+    }
+
+    // AKTYWNY SENSOR STRUKTURY ASFALTU (Uwzględnia Drying Time)
+    function getRoadAdvice(temp, wind, worstClass, currentWCode, wasRecentRain) {
+        let text = "";
+        if (currentWCode >= 95 || worstClass === "storm") return { text: "⛈️ <b>ALARM BURZOWY!</b> Bezwzględny zakaz jazdy, pioruny.", color: "#9b59b6", bg: "#25162b" };
+        if (worstClass === "high") return { text: "🌧️ <b>Potoki na drogach:</b> Bardzo silna ulewa. Odpuść trasę.", color: "#e74c3c", bg: "#331c1a" };
+        if (worstClass === "mid") return { text: "☔ <b>Asfalt całkowicie mokry (czarny):</b> Droga jest śliska, uważaj na zakrętach.", color: "#e67e22", bg: "#33221a" };
+        
+        // PAMIĘĆ RETENCJI WODY NA SZOSIE - Jeśli padało niedawno, blokujemy komunikat o suchej trasie!
+        if (wasRecentRain) {
+            return { text: "⚠️ <b>Asfalt schnie po opadach:</b> Deszcz przestał padać, ale droga wciąż jest mokra i ciemna. Będzie chlapać spod kół i zmoczy ubranie!", color: "#f1c40f", bg: "#332c1a" };
+        }
+        
+        if (worstClass === "low") return { text: "⚠️ <b>Droga wilgotna/ciemna:</b> Pada lekka mżawka. Opony pryskają.", color: "#f1c40f", bg: "#332c1a" };
+        
+        if (wind > 30) { text += "💨 Silny wiatr boczny! <br>"; }
+        if (temp < 10) { text += "🧤 Niska temperatura, ubierz się cieplej. <br>"; }
+        
+        return { text: text || "🚲 <b>Asfalt całkowicie suchy!</b> Idealne warunki na szosę.", color: "#2ecc71", bg: "#1a3320" };
+    }
+
+    async function fetchWeatherData() {
+        for (const loc of locations) {
+            try {
+                const uniqueStamp = Math.floor(Date.now() / 1000);
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&current=temperature_2m,wind_speed_10m,weather_code,precipitation,precipitation_probability&hourly=precipitation,precipitation_probability,temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=Europe%2FWarsaw&timeformat=unixtime&_=${uniqueStamp}`;
+                
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                const data = await response.json();
+                
+                const t = Math.round(data.current.temperature_2m);
+                const w = Math.round(data.current.wind_speed_10m);
+                const currentCode = data.current.weather_code;
+                
+                let currentVolume = data.current.precipitation || 0;
+                let rawCurrentProbability = data.current.precipitation_probability || 0;
+
+                const nowSec = Math.floor(Date.now() / 1000);
+                let hIndex = data.hourly.time.findIndex(timeSec => timeSec >= nowSec - 3600);
+                if (hIndex === -1) hIndex = 0;
+
+                // DETEKCJA EMISJI HISTORII OPADÓW (Pamięć Retencji Asfaltu)
+                let wasRecentRain = false;
+                if (hIndex > 0) {
+                    let pastHourPrecip = data.hourly.precipitation[hIndex - 1] || 0;
+                    if (pastHourPrecip > 0.1) {
+                        wasRecentRain = true;
+                    }
+                }
+                
+                const curInterp = interpretWeather(currentVolume, rawCurrentProbability, currentCode);
+                
+                // Modyfikacja statusu bieżącego na podstawie pamięci schnięcia dróg
+                let textNow = "Sucho";
+                if (currentVolume > 0) {
+                    if (curInterp.class === "precip-low") textNow = "Mżawka";
+                    else if (curInterp.class === "precip-mid" || curInterp.class === "precip-high") textNow = "Deszcz";
+                    else if (curInterp.class === "precip-storm") textNow = "Burza";
+                } else if (wasRecentRain) {
+                    textNow = "Asfalt schnie (Niedawny opad)";
+                    curInterp.class = "precip-low"; // Nadpisujemy barwę na żółtą ostrzegawczą
+                }
+                
+                document.getElementById(`c-status-${loc.id}`).innerHTML = textNow;
+                document.getElementById(`c-status-${loc.id}`).className = curInterp.class;
+                document.getElementById(`c-prob-${loc.id}`).innerHTML = `${curInterp.googleProb}% szans`;
+                document.getElementById(`c-cert-${loc.id}`).innerHTML = `${curInterp.cert}% pewności`;
+                
+                let volumeText = currentVolume > 0 ? `${currentVolume.toFixed(1)} l/m²` : (wasRecentRain ? "Schnięcie jezdni" : "0.0 l/m²");
+                document.getElementById(`c-amount-${loc.id}`).innerHTML = volumeText;
+
+                document.getElementById(`temp-${loc.id}`).innerHTML = t + " &deg;C";
+                document.getElementById(`wind-${loc.id}`).innerHTML = "Wiatr: " + w + " km/h";
+
+                let hHTML = "";
+                let rainHTMLData = "";
+                let worstClassIn3h = "none";
+
+                for (let k = 0; k < 6; k++) { 
+                    let idx = hIndex + k;
+                    if (idx >= data.hourly.time.length) break;
+                    
+                    let dateObj = new Date(data.hourly.time[idx] * 1000);
+                    let hours = String(dateObj.getHours()).padStart(2, '0');
+                    let timeStr = hours + ":00";
+                    
+                    let p = data.hourly.precipitation[idx] || 0; 
+                    let prob = data.hourly.precipitation_probability[idx] || 0; 
+                    let tempHour = Math.round(data.hourly.temperature_2m[idx]);
+                    let wCode = data.hourly.weather_code[idx];
+                    
+                    let interp = interpretWeather(p, prob, wCode);
+                    
+                    if (k < 3) {
+                        if (interp.class === "precip-storm") worstClassIn3h = "storm";
+                        else if (interp.class === "precip-high" && worstClassIn3h !== "storm") worstClassIn3h = "high";
+                        else if (interp.class === "precip-mid" && worstClassIn3h !== "storm" && worstClassIn3h !== "high") worstClassIn3h = "mid";
+                        else if (interp.class === "precip-low" && worstClassIn3h === "none") worstClassIn3h = "low";
+                    }
+
+                    // GENEROWANIE EMISJI CHMUR NA MAPIE GEOGRAFICZNEJ
+                    if (interp.class !== "precip-none") {
+                        let baseRadius = p > 0 ? p * 40 : 25;
+                        let rainSize = Math.min(baseRadius, 120) + 35;
+                        let xPos = 50 + (k * 7) - 12; 
+                        let yPos = 50 - (k * 3) + 2;  
+                        rainHTMLData += `<div class="rain-zone" style="top:${yPos}%; left:${xPos}%; width:${rainSize}px; height:${rainSize}px; background-color:${interp.hexColor}; opacity:1;"></div>`;
+                    } else if (k === 0 && wasRecentRain) {
+                        // Jeśli teraz nie pada, ale asfalt schnie -> rysujemy lekką chmurę tła nad środkiem mapy
+                        rainHTMLData += `<div class="rain-zone" style="top:50%; left:50%; width:70px; height:70px; background-color:rgba(241, 196, 15, 0.2); opacity:1;"></div>`;
+                    }
+
+                    let tableVolumeText = p > 0 ? `${p.toFixed(1)} l/m²` : (interp.class === "precip-low" ? "<0.2 l/m²" : "0.0 l/m²");
+
+                    hHTML += `<div class="data-row">
+                                <div class="data-col">${timeStr}</div>
+                                <div class="data-col" style="color: #ffcc00; font-weight: bold;">${tempHour}&deg;C</div>
+                                <div class="data-col">${interp.icon}</div>
+                                <div class="data-col ${interp.class}">${tableVolumeText} (${interp.googleProb}%)</div>
+                              </div>`;
+                }
+                
+                if (rainHTMLData === "" && !wasRecentRain) {
+                    rainHTMLData = `<div style="position:absolute; top:45%; width:100%; text-align:center; color:#2ecc71; font-size:0.85em; font-weight:bold; letter-spacing:1px; z-index:5;">NIEBO CZYSTE / DROGA SUCHA</div>`;
+                }
+                
+                document.getElementById(`rain-${loc.id}`).innerHTML = rainHTMLData;
+                document.getElementById(`hourly-${loc.id}`).innerHTML = hHTML;
+
+                // Przekazanie flagi retencji wody do werdyktu drogowego
+                const adviceResult = getRoadAdvice(t, w, worstClassIn3h, currentCode, wasRecentRain);
+                const advDiv = document.getElementById(`advice-${loc.id}`);
+                advDiv.innerHTML = adviceResult.text;
+                advDiv.style.borderLeftColor = adviceResult.color;
+                advDiv.style.backgroundColor = adviceResult.bg;
+
+                let dHTML = "";
+                for (let m = 1; m <= 5; m++) {
+                    if (m >= data.daily.time.length) break;
+                    let dDate = new Date(data.daily.time[m] * 1000); 
+                    let daysPl = ["Niedz", "Pon", "Wt", "Śr", "Czw", "Pt", "Sob"];
+                    let dName = daysPl[dDate.getDay()];
+                    let minTemp = Math.round(data.daily.temperature_2m_min[m]);
+                    let maxTemp = Math.round(data.daily.temperature_2m_max[m]);
+                    let desc = getDesc(data.daily.weather_code[m]);
+                    dHTML += `<div class="data-row"><span>${dName} (${desc})</span><span style="font-weight:bold;">${minTemp}&deg;C / ${maxTemp}&deg;C</span></div>`;
+                }
+                document.getElementById(`daily-${loc.id}`).innerHTML = dHTML;
+
+            } catch (err) {
+                console.error("Błąd stacji:", err);
+            }
+        }
+    }
+
+    fetchWeatherData();
+    setInterval(fetchWeatherData, 900000); 
+</script>
+</body>
+</html>
